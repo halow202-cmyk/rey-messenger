@@ -1,0 +1,67 @@
+{% extends 'chat/base.html' %}
+
+{% block content %}
+    <div style="text-align: center; margin-bottom: 25px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px;">
+            <a href="{% url 'profile_view' user.id %}" style="background: rgba(0,0,0,0.2); padding: 8px 15px; border-radius: 20px; color: var(--text-main); border: 1px solid var(--glass-border);">&larr; Назад</a>
+            <h2 style="margin: 0; background: var(--accent-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Украшения</h2>
+            <div style="width: 60px;"></div>
+        </div>
+        
+        <div class="card-glass" style="display: inline-block; padding: 10px 20px; color: var(--accent); font-weight: bold; border-color: var(--accent);">
+            Баланс: 💎 <span id="balance">{{ user.profile.balance }}</span>
+        </div>
+    </div>
+
+    <h3 style="margin-left: 10px; margin-bottom: 10px;">🎨 Цвет Никнейма</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 30px;">
+        {% for item in colors %}
+            <div class="card-glass" style="text-align: center; position: relative;">
+                <div style="height: 50px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; font-weight: bold; font-size: 1.2em; background: {{ item.css_value }}; -webkit-background-clip: text; color: transparent;">
+                    {{ user.username }}
+                </div>
+                <div style="font-weight: 600; font-size: 0.9em; margin-bottom: 5px;">{{ item.name }}</div>
+                <button onclick="buyItem({{ item.id }}, {{ item.price }})" style="width: 100%; padding: 8px; font-size: 0.9em;">💎 {{ item.price }}</button>
+            </div>
+        {% empty %}
+            <div style="color: #aaa; padding: 10px;">Нет доступных цветов</div>
+        {% endfor %}
+    </div>
+
+    <h3 style="margin-left: 10px; margin-bottom: 10px;">🖼️ Рамки Аватара</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
+        {% for item in frames %}
+            <div class="card-glass" style="text-align: center; position: relative;">
+                <div style="position: relative; width: 80px; height: 80px; margin: 0 auto 10px auto;">
+                    <img src="{{ item.image.url }}" style="position: absolute; top: -10px; left: -10px; width: 100px; height: 100px; z-index: 2;">
+                    {% if user.profile.avatar %}
+                        <img src="{{ user.profile.avatar.url }}" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;">
+                    {% else %}
+                        <div style="width: 100%; height: 100%; border-radius: 50%; background: #333;"></div>
+                    {% endif %}
+                </div>
+                <div style="font-weight: 600; font-size: 0.9em; margin-bottom: 5px;">{{ item.name }}</div>
+                <button onclick="buyItem({{ item.id }}, {{ item.price }})" style="width: 100%; padding: 8px; font-size: 0.9em;">💎 {{ item.price }}</button>
+            </div>
+        {% empty %}
+            <div style="color: #aaa; padding: 10px;">Нет доступных рамок</div>
+        {% endfor %}
+    </div>
+
+    <script>
+        function buyItem(id, price) {
+            if(!confirm(`Купить за ${price} 💎?`)) return;
+            
+            fetch(`/api/buy_decoration/${id}/`)
+            .then(r => r.json())
+            .then(d => {
+                if(d.status === 'ok') {
+                    showCustomAlert('Успешно!', 'Украшение установлено', '✨');
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showCustomAlert('Ошибка', d.message, '❌');
+                }
+            });
+        }
+    </script>
+{% endblock %}

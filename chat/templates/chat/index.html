@@ -1,0 +1,117 @@
+{% extends 'chat/base.html' %}
+
+{% block content %}
+    <div style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
+        
+        <div style="flex-shrink: 0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h2 style="margin: 0; background: var(--accent-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Rey</h2>
+                
+                <div style="display: flex; gap: 15px; align-items: center;">
+                    <div style="position: relative;">
+                        <span onclick="toggleNotifs()" style="font-size: 1.5em; cursor: pointer;">🔔 <span id="notif-badge" style="position: absolute; top:0; right:0; width:8px; height:8px; background:#ff4444; border-radius:50%; display:none;"></span></span>
+                        <div id="notif-box" style="display:none; position:absolute; top:40px; right:0; width:280px; background:#1e1e2f; border:1px solid var(--glass-border); border-radius:16px; z-index:100; padding:15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+                            {% for n in notifications %}
+                                <div class="card-glass" style="padding:10px; margin-bottom:5px;">{{ n.content }}
+                                    {% if n.type == 'invite' %}<div style="margin-top:5px"><a href="{% url 'accept_invite' n.id %}" style="color:var(--accent);">Принять</a></div>{% endif %}
+                                </div>
+                            {% empty %}
+                                <div style="color:#aaa;text-align:center">Пусто</div>
+                            {% endfor %}
+                            <a href="{% url 'clear_notifications' %}" style="display:block;text-align:center;margin-top:10px;font-size:0.8em;color:#777;">Очистить</a>
+                        </div>
+                    </div>
+                    
+                    <a href="javascript:void(0)" onclick="navigateTo('{% url 'profile_view' user.id %}')">
+                        {% if user.profile.avatar %}
+                            <img src="{{ user.profile.avatar.url }}" loading="lazy" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">
+                        {% else %}
+                            <div style="width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;">{{ user.username|slice:":1" }}</div>
+                        {% endif %}
+                    </a>
+                </div>
+            </div>
+
+            {% if can_claim_bonus %}
+                <div onclick="claimBonusIndex()" id="bonus-banner" style="background: linear-gradient(45deg, #FFD700, #FFA500); color: black; padding: 12px; border-radius: 12px; margin-bottom: 15px; text-align: center; font-weight: 800; cursor: pointer;">🎁 БОНУС</div>
+            {% endif %}
+
+            <div style="margin-bottom: 15px; display: flex; gap: 10px;">
+                <form id="search-form" style="flex-grow: 1; display: flex; position: relative;">
+                    <input type="text" id="search-input" placeholder="Поиск..." style="width: 100%; padding-right: 35px;">
+                    <button type="submit" style="position: absolute; right: 5px; top:5px; height: 35px; width: 35px; background:transparent; border:none; color:#aaa;">🔍</button>
+                </form>
+                <div onclick="document.getElementById('join-modal').style.display='flex'" class="card-glass" style="width: 45px; height: 45px; display: flex; align-items: center; justify-content: center; cursor: pointer; margin:0; font-size:1.2em;">🔗</div>
+                <a href="javascript:void(0)" onclick="navigateTo('{% url 'create_group' %}')" style="width: 45px; height: 45px; background: var(--accent-gradient); border-radius: 12px; display: flex; align-items: center; justify-content: center; text-decoration: none; color: white; font-size: 1.5em;">+</a>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                <button onclick="filterTabs('all')" class="tab-btn active" style="flex:1; background:var(--accent);">Все</button>
+                <button onclick="filterTabs('groups')" class="tab-btn" style="flex:1; background:transparent; color:#aaa;">Группы</button>
+                <button onclick="filterTabs('private')" class="tab-btn" style="flex:1; background:transparent; color:#aaa;">Личные</button>
+            </div>
+        </div>
+
+        <div style="flex-grow: 1; overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch;">
+            <div id="list-groups"></div>
+            <div id="list-private"></div>
+        </div>
+    </div>
+
+    <div id="join-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:2000; align-items:center; justify-content:center;">
+        <div class="card-glass" style="width:300px; text-align:center;">
+            <form action="{% url 'join_by_code' %}" method="post">{% csrf_token %}<h3>Вход</h3><input type="text" name="code" placeholder="Код" style="width:100%;margin-bottom:15px;"><button type="submit">Войти</button></form>
+        </div>
+    </div>
+
+    <script>
+        function toggleNotifs(){const b=document.getElementById('notif-box');b.style.display=b.style.display==='none'?'block':'none';document.getElementById('notif-badge').style.display='none';fetch("{% url 'mark_notifications_read' %}");}
+        function claimBonusIndex(){fetch("{% url 'claim_daily_bonus' %}").then(r=>r.json()).then(d=>{if(d.status==='ok'){showCustomAlert('Ура!',`+${d.new_balance} 💎`,'🎉');document.getElementById('bonus-banner').style.display='none'}})}
+        function filterTabs(t){
+            document.getElementById('list-groups').style.display=(t=='all'||t=='groups')?'block':'none';
+            document.getElementById('list-private').style.display=(t=='all'||t=='private')?'block':'none';
+            document.querySelectorAll('.tab-btn').forEach(b=>{b.style.background='transparent';b.style.color='#aaa'});
+            if(event) { event.target.style.background='var(--accent)'; event.target.style.color='white'; }
+        }
+        
+        let searchQuery = "";
+        document.getElementById('search-form').addEventListener('submit', function(e) {
+            e.preventDefault(); searchQuery = document.getElementById('search-input').value; updateChats();
+        });
+
+        function updateChats() {
+            if (document.hidden) return; // Экономим ресурсы
+            
+            fetch(`{% url 'get_chat_list' %}?q=${encodeURIComponent(searchQuery)}`)
+            .then(r => r.json())
+            .then(d => {
+                document.getElementById('notif-badge').style.display = d.has_unread_notifs ? 'block' : 'none';
+                let html = '';
+                if (d.users.length === 0 && searchQuery) html = '<div style="text-align:center; padding:20px; color:#aaa;">Никого не найдено</div>';
+                else {
+                    d.users.forEach(u => {
+                        let av=u.avatar?`<img src="${u.avatar}" loading="lazy" style="width:50px;height:50px;border-radius:18px;object-fit:cover">`:`<div style="width:50px;height:50px;border-radius:18px;background:rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;font-weight:bold">${u.username[0]}</div>`;
+                        let gl=u.glow_color?`box-shadow:0 0 10px ${u.glow_color};border:1px solid ${u.glow_color}`:'';
+                        let online = u.is_online ? '<span style="color:#00ff00;font-size:1.2em;position:relative;top:2px;">•</span>' : '';
+                        
+                        html+=`<div class="card-glass" style="display:flex;align-items:center;cursor:pointer;${gl}" onclick="navigateTo('/chat/${u.id}/')"><a href="javascript:void(0)" onclick="event.stopPropagation(); navigateTo('/profile/${u.id}/')" style="margin-right:15px">${av}</a><div style="flex-grow:1;overflow:hidden"><div style="display:flex;justify-content:space-between"><span style="font-weight:600;color:white">${u.display_name} ${online}</span><span style="font-size:0.8em;color:#aaa">${u.timestamp_str}</span></div><div style="font-size:0.9em;color:#aaa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px">${u.last_msg}</div></div></div>`;
+                    });
+                }
+                document.getElementById('list-private').innerHTML = html;
+
+                let groupsHtml = '';
+                if (d.rooms) {
+                    d.rooms.forEach(item => {
+                         let av=item.room.avatar?`<img src="${item.room.avatar}" loading="lazy" style="width:50px;height:50px;border-radius:18px;object-fit:cover">`:`<div style="width:50px;height:50px;border-radius:18px;background:linear-gradient(135deg,#667eea,#764ba2);display:flex;align-items:center;justify-content:center;font-size:1.5em">👥</div>`;
+                         groupsHtml += `<div class="card-glass" style="display:flex;align-items:center;cursor:pointer;" onclick="navigateTo('/group/${item.room.id}/')"><div style="margin-right:15px;">${av}</div><div style="flex-grow:1;"><div style="font-weight:600;">${item.room.name}</div><div style="font-size:0.9em;color:#aaa;">${item.last_msg.content || 'Нет сообщений'}</div></div></div>`;
+                    });
+                }
+                document.getElementById('list-groups').innerHTML = groupsHtml;
+            });
+        }
+        
+        let chatInterval = setInterval(() => { if(!searchQuery) updateChats() }, 4000); // 4 сек
+        window.activeIntervals.push(chatInterval);
+        updateChats();
+    </script>
+{% endblock %}

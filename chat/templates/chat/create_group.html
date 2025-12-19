@@ -1,0 +1,42 @@
+{% extends 'chat/base.html' %}
+
+{% block content %}
+    <a href="{% url 'index' %}" style="float: left; color: var(--accent);">&larr; Отмена</a>
+    <h2>Создать группу</h2>
+
+    <form method="post" enctype="multipart/form-data" style="text-align: left; display: flex; flex-direction: column; gap: 15px; height: 100%;">
+        {% csrf_token %}
+
+        <div>
+            <label style="color: var(--text-secondary); font-size: 0.9em;">Название группы</label>
+            <input type="text" name="name" required placeholder="Например: Тусовка" 
+                   style="width: 100%; padding: 12px; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); border-radius: 10px; box-sizing: border-box;">
+        </div>
+
+        <div>
+            <label style="color: var(--text-secondary); font-size: 0.9em;">Аватарка группы</label>
+            <input type="file" name="avatar" style="width: 100%; background: var(--bg-input); padding: 10px; border-radius: 10px; color: var(--text-secondary);">
+        </div>
+
+        <h4 style="margin-bottom: 5px; color: var(--accent);">Кого добавить?</h4>
+        <div style="flex-grow: 1; overflow-y: auto; background: var(--bg-element); border-radius: 10px; padding: 10px; border: 1px solid var(--border);">
+            {% for u in all_users %}
+                <label style="display: flex; align-items: center; padding: 10px; border-bottom: 1px solid var(--border); cursor: pointer;">
+                    <input type="checkbox" name="members" value="{{ u.id }}" style="width: 20px; height: 20px; margin-right: 15px; accent-color: var(--accent);">
+                    
+                    {% if u.profile.avatar %}
+                        <img src="{{ u.profile.avatar.url }}" style="width: 35px; height: 35px; border-radius: 50%; margin-right: 10px; object-fit: cover;">
+                    {% else %}
+                        <div style="width: 35px; height: 35px; border-radius: 50%; background: #555; margin-right: 10px;"></div>
+                    {% endif %}
+                    
+                    <span style="font-size: 1.1em; color: var(--text-main);">{{ u.username }}</span>
+                </label>
+            {% empty %}
+                <p style="padding: 10px; color: var(--text-secondary);">Нет пользователей, кого можно добавить.</p>
+            {% endfor %}
+        </div>
+
+        <button type="submit" style="background: var(--accent); padding: 15px; border-radius: 10px; color: white; font-weight: bold; border: none; cursor: pointer; margin-top: 10px; font-size: 1.1em;">Создать группу</button>
+    </form>
+{% endblock %}

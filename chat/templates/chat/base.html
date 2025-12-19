@@ -1,0 +1,132 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+    <link rel="manifest" href="{% static 'manifest.json' %}">
+    <meta name="theme-color" content="#0f0c29">
+    <title>Rey Messenger</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-body-1: #0f0c29; --bg-body-2: #302b63; --bg-body-3: #24243e;
+            --glass-bg: rgba(20, 20, 35, 0.85);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --glass-blur: blur(15px);
+            --accent: #7b2cbf;
+            --accent-gradient: linear-gradient(135deg, #9d50bb, #6e48aa);
+            --text-main: #ffffff; --text-secondary: #b3b3b3;
+            --msg-me: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        /* --- ТОНКИЙ СКРОЛЛБАР --- */
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.2) transparent; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.4); }
+
+        body { 
+            margin: 0; padding: 0; font-family: 'Inter', sans-serif; 
+            height: 100dvh; width: 100vw; overflow: hidden; 
+            color: var(--text-main);
+            background: linear-gradient(-45deg, #0f0c29, #302b63, #1a0b2e);
+            background-size: 200% 200%;
+            animation: gradientBG 20s ease infinite;
+            user-select: none; -webkit-user-select: none;
+        }
+
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        
+        .app-container { 
+            width: 100%; height: 100%; max-width: 550px; margin: 0 auto;
+            display: flex; flex-direction: column; position: relative; 
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+            border-left: 1px solid var(--glass-border); border-right: 1px solid var(--glass-border);
+            will-change: transform;
+        }
+
+        @media (min-width: 551px) {
+            body { align-items: center; display: flex; justify-content: center; }
+            .app-container { height: 90vh; border-radius: 30px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        }
+
+        .content { flex: 1; overflow: hidden; display: flex; flex-direction: column; padding: 20px; height: 100%; position: relative; }
+
+        button, .btn-primary { background: var(--accent-gradient); border: none; color: white; border-radius: 12px; padding: 12px; font-weight: 600; cursor: pointer; }
+        input, textarea { background: rgba(0, 0, 0, 0.3); border: 1px solid var(--glass-border); color: white; border-radius: 12px; padding: 12px 15px; font-size: 16px; outline: none; }
+        .fade-in { animation: fadeIn 0.2s ease-out; } 
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        .card-glass { background: rgba(255, 255, 255, 0.05); border: 1px solid var(--glass-border); border-radius: 16px; padding: 15px; margin-bottom: 10px; transform: translateZ(0); }
+
+        #global-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9999; background: rgba(0,0,0,0.6); backdrop-filter: blur(5px); align-items: center; justify-content: center; }
+        .modal-content { width: 90%; max-width: 320px; text-align: center; padding: 25px; background: #1e1e2f; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1); }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div id="main-content" class="content fade-in">
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+
+    <div id="global-modal">
+        <div class="modal-content">
+            <div id="modal-icon" style="font-size: 3em; margin-bottom: 10px;">✨</div>
+            <h3 id="modal-title" style="margin: 0 0 10px 0;"></h3>
+            <p id="modal-text" style="color: #ccc; margin-bottom: 20px;"></p>
+            <button onclick="document.getElementById('global-modal').style.display='none'" style="width: 100%;">Ок</button>
+        </div>
+    </div>
+
+    <script>
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register("{% static 'service-worker.js' %}");
+        
+        function showCustomAlert(t, m, i='✨') {
+            document.getElementById('modal-title').innerText = t;
+            document.getElementById('modal-text').innerText = m;
+            document.getElementById('modal-icon').innerText = i;
+            document.getElementById('global-modal').style.display = 'flex';
+        }
+
+        // === SPA ROUTER (БЫСТРЫЕ ПЕРЕХОДЫ) ===
+        window.activeIntervals = [];
+
+        async function navigateTo(url) {
+            if (!url || url === '#') return;
+            window.activeIntervals.forEach(clearInterval);
+            window.activeIntervals = [];
+
+            try {
+                const container = document.getElementById('main-content');
+                container.style.opacity = '0.7';
+
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('Err');
+                const text = await response.text();
+                const doc = new DOMParser().parseFromString(text, 'text/html');
+                const newContent = doc.querySelector('#main-content').innerHTML;
+                
+                container.innerHTML = newContent;
+                container.style.opacity = '1';
+                
+                // Перезапуск скриптов
+                container.querySelectorAll('script').forEach(oldScript => {
+                    const newScript = document.createElement('script');
+                    if (oldScript.src) newScript.src = oldScript.src;
+                    else newScript.textContent = oldScript.textContent;
+                    document.body.appendChild(newScript);
+                });
+                history.pushState(null, '', url);
+            } catch (err) {
+                window.location.href = url; // Fallback на обычную загрузку
+            }
+        }
+        window.addEventListener('popstate', () => location.reload());
+    </script>
+</body>
+</html>

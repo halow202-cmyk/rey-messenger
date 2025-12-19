@@ -1,0 +1,185 @@
+{% extends 'chat/base.html' %}
+
+{% block content %}
+    <div style="height: 100%; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding-right: 5px;">
+        
+        <div style="text-align: left; position: relative; padding-bottom: 40px;">
+            
+            <a href="javascript:void(0)" onclick="navigateTo('{% url 'index' %}')" style="position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.4); backdrop-filter: blur(5px); padding: 8px 15px; border-radius: 20px; color: white; z-index: 20; border: 1px solid var(--glass-border); text-decoration: none;">&larr; Назад</a>
+            
+            {% if request.user == profile_user %}
+                <a href="javascript:void(0)" onclick="navigateTo('{% url 'settings' %}')" style="position: absolute; top: 15px; right: 15px; background: rgba(0,0,0,0.4); padding: 8px; border-radius: 50%; color: white; z-index: 20; border: 1px solid var(--glass-border); width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; text-decoration: none;">⚙️</a>
+            {% endif %}
+
+            <div style="height: 180px; overflow: hidden; border-radius: 0 0 20px 20px; position: relative;">
+                {% if profile_user.profile.banner %}
+                    <img src="{{ profile_user.profile.banner.url }}" loading="lazy" style="width: 100%; height: 100%; object-fit: cover;">
+                {% else %}
+                    <div style="width: 100%; height: 100%; background: linear-gradient(135deg, #667eea, #764ba2);"></div>
+                {% endif %}
+                <div style="position: absolute; bottom: 0; left: 0; width: 100%; height: 50%; background: linear-gradient(to top, var(--glass-bg), transparent); pointer-events: none;"></div>
+                
+                {% if request.user == profile_user %}
+                    <form action="{% url 'upload_banner' %}" method="post" enctype="multipart/form-data" style="position: absolute; bottom: 10px; right: 10px; z-index: 100;">
+                        {% csrf_token %}
+                        <label style="background: rgba(0,0,0,0.7); padding: 8px 15px; border-radius: 15px; font-size: 0.85em; color: white; border: 1px solid rgba(255,255,255,0.5); cursor: pointer; display: block;">📷 Фон <input type="file" name="banner" accept="image/*" hidden onchange="this.form.submit()"></label>
+                    </form>
+                {% endif %}
+            </div>
+
+            <div style="padding: 0 20px; margin-top: -65px; position: relative; text-align: center; z-index: 10;">
+                <div style="display: inline-block; position: relative; width: 110px; height: 110px;">
+                    {% if profile_user.profile.active_frame %}
+                        <img src="{{ profile_user.profile.active_frame.image.url }}" style="position: absolute; top: -12px; left: -12px; width: 134px; height: 134px; z-index: 2; pointer-events: none;">
+                    {% endif %}
+                    
+                    {% if profile_user.profile.avatar %}
+                        <img src="{{ profile_user.profile.avatar.url }}" loading="lazy" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid var(--bg-body-1);">
+                    {% else %}
+                        <div style="width: 100%; height: 100%; border-radius: 50%; background: var(--glass-bg); display: flex; align-items: center; justify-content: center; font-size: 3em; font-weight: bold; border: 3px solid var(--bg-body-1);">{{ profile_user.username|slice:":1" }}</div>
+                    {% endif %}
+                </div>
+                
+                <div style="margin-top: 10px;">
+                    <h2 style="margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 1.8em;">
+                        <span style="{% if profile_user.profile.active_name_color %}background: {{ profile_user.profile.active_name_color.css_value }}; -webkit-background-clip: text; color: transparent; font-weight: bold;{% endif %}">{{ profile_user.profile.display_name|default:profile_user.username }}</span>
+                        {% if profile_user.profile.is_verified %}<span style="color: #00ccff;">✓</span>{% endif %}
+                        {% if request.user.is_superuser %}<a href="{% url 'toggle_verify' profile_user.id %}" style="font-size: 0.6em; background: #333; padding: 5px; border-radius: 50%; text-decoration: none;">🛡️</a>{% endif %}
+                    </h2>
+                    <div style="font-size: 0.9em; margin-top: 5px;">{% if profile_user.profile.is_online %}<span style="color: #00ff00;">● В сети</span>{% else %}<span style="color: var(--text-secondary);">Был(а) недавно</span>{% endif %}</div>
+                    
+                    {% if profile_user.profile.role %}
+                        <div style="margin-top: 5px; display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 0.8em; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.1);">{{ profile_user.profile.role.name }}</div>
+                    {% endif %}
+                    
+                    {% if profile_user.profile.bio %}
+                        <div class="card-glass" style="margin-top: 15px; display: inline-block; padding: 10px 20px; font-size: 0.9em; max-width: 100%;">{{ profile_user.profile.bio }}</div>
+                    {% endif %}
+                </div>
+
+                <div style="margin-top: 25px;">
+                    {% if request.user == profile_user %}
+                        <button onclick="claimBonus()" style="width: 100%; background: linear-gradient(45deg, #FFD700, #FFA500); color: black; margin-bottom: 10px; font-weight: 800;">🎁 Ежедневный бонус</button>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                             <a href="javascript:void(0)" onclick="navigateTo('{% url 'decoration_shop' %}')" style="background: rgba(255,255,255,0.1); padding: 12px; border-radius: 12px; font-weight: bold; text-align: center; border: 1px solid var(--glass-border); text-decoration: none; color: white;">🎨 Украшения</a>
+                             <div class="card-glass" style="margin: 0; display: flex; align-items: center; justify-content: center; color: var(--accent); font-weight: bold;">Баланс: 💎 <span id="user-balance">{{ profile_user.profile.balance }}</span></div>
+                        </div>
+                    {% else %}
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                            <a href="javascript:void(0)" onclick="navigateTo('{% url 'room' profile_user.id %}')" style="background: var(--accent); color: white; padding: 12px; border-radius: 12px; font-weight: bold; text-align: center; text-decoration: none;">💬 Чат</a>
+                            <a href="{% url 'gift_shop' %}?to_user={{ profile_user.id }}" style="background: linear-gradient(45deg, #ff00cc, #333399); color: white; padding: 12px; border-radius: 12px; font-weight: bold; text-align: center; text-decoration: none;">🎁 Подарить</a>
+                            <div onclick="openTransferModal()" style="background: rgba(0, 200, 80, 0.2); border: 1px solid #00c850; color: #00c850; padding: 12px; border-radius: 12px; font-weight: bold; text-align: center; cursor: pointer; display: flex; align-items: center; justify-content: center;">💸</div>
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if pinned_gifts %}
+                    <h4 style="margin: 25px 0 10px 0; text-align: left; color: #FFD700;">🏆 Витрина</h4>
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+                        {% for g in pinned_gifts %}
+                            <div class="card-glass" style="padding: 10px; margin: 0; position: relative; border-color: #FFD700; box-shadow: 0 0 15px rgba(255, 215, 0, 0.2);">
+                                <img src="{{ g.item.image.url }}" loading="lazy" onclick="showGiftInfo('{{ g.item.name }}', '{{ g.sender.username }}', '{{ g.message|default:'-' }}')" style="width: 100%; aspect-ratio: 1/1; object-fit: contain; cursor: pointer;">
+                                {% if request.user == profile_user %}
+                                    <div onclick="togglePin({{ g.id }})" style="position: absolute; top: 5px; right: 5px; background: rgba(255,0,0,0.2); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #ff4444; font-size: 0.8em; border: 1px solid rgba(255,255,255,0.1);">✕</div>
+                                    <div onclick="openRegiftModal({{ g.id }}, '{{ g.item.name }}')" style="position: absolute; bottom: 5px; right: 5px; background: rgba(0, 200, 80, 0.3); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #00c850; font-size: 0.8em; border: 1px solid rgba(0,255,0,0.2);">➥</div>
+                                    <div onclick="toggleVisibility({{ g.id }})" style="position: absolute; bottom: 5px; left: 5px; background: rgba(0,0,0,0.3); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: white; font-size: 0.8em;">{% if g.is_hidden %}👁️‍🗨️{% else %}👁️{% endif %}</div>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <h4 style="margin: 25px 0 10px 0; text-align: left; color: var(--text-secondary);">Коллекция</h4>
+                
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 10px;">
+                    {% for g in regular_gifts %}
+                        <div class="card-glass" style="padding: 10px; margin: 0; position: relative; {% if g.item.glow_color %}border-color: {{ g.item.glow_color }}; box-shadow: 0 0 10px {{ g.item.glow_color }};{% endif %} {% if g.is_hidden %}opacity: 0.6; border: 1px dashed #aaa;{% endif %}">
+                            <img src="{{ g.item.image.url }}" loading="lazy" onclick="showGiftInfo('{{ g.item.name }}', '{{ g.sender.username }}', '{{ g.message|default:'-' }}')" style="width: 100%; aspect-ratio: 1/1; object-fit: contain; cursor: pointer;">
+                            
+                            {% if request.user == profile_user %}
+                                <div onclick="togglePin({{ g.id }})" style="position: absolute; top: 5px; right: 5px; background: rgba(255,255,255,0.1); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: white; font-size: 0.8em; border: 1px solid rgba(255,255,255,0.2);">📌</div>
+                                <div onclick="openRegiftModal({{ g.id }}, '{{ g.item.name }}')" style="position: absolute; bottom: 5px; right: 5px; background: rgba(0, 200, 80, 0.3); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #00c850; font-size: 0.8em; border: 1px solid rgba(0,255,0,0.2);">➥</div>
+                                <div onclick="toggleVisibility({{ g.id }})" style="position: absolute; bottom: 5px; left: 5px; background: rgba(0,0,0,0.3); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: white; font-size: 0.8em; border: 1px solid rgba(255,255,255,0.2);">{% if g.is_hidden %}👁️‍🗨️{% else %}👁️{% endif %}</div>
+                            {% endif %}
+                        </div>
+                    {% empty %}
+                        <p style="color: var(--text-secondary); grid-column: 1/-1;">Нет подарков</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="transfer-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center;">
+        <div class="card-glass" style="width: 300px; text-align: center; border: 1px solid #00c850;">
+            <h3 style="color: #00c850;">Перевод</h3>
+            <p>Кому: <b>{{ profile_user.username }}</b></p>
+            <input type="number" id="transfer-amount" placeholder="Сумма" style="width: 100%; margin-bottom: 15px; background: rgba(0,0,0,0.3); color: white; border: 1px solid #555; padding: 10px; border-radius: 10px;">
+            <div style="display: flex; gap: 10px;">
+                <button onclick="document.getElementById('transfer-modal').style.display='none'" style="background:transparent;border:1px solid #aaa;">X</button>
+                <button onclick="sendTransfer()" style="background:#00c850;flex:1;">OK</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="regift-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center;">
+        <div class="card-glass" style="width: 300px; text-align: center; border: 1px solid var(--accent);">
+            <h3 style="color: var(--accent);">Передать (30💎)</h3>
+            <p id="regift-name"></p>
+            <input type="text" id="regift-target" placeholder="Никнейм" style="width: 100%; margin-bottom: 15px; background: rgba(0,0,0,0.3); color: white; border: 1px solid #555; padding: 10px; border-radius: 10px;">
+            <div style="display: flex; gap: 10px;">
+                <button onclick="document.getElementById('regift-modal').style.display='none'" style="background:transparent;border:1px solid #aaa;">X</button>
+                <button onclick="sendRegift()" style="background:var(--accent);flex:1;">OK</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let currentGiftId = null;
+
+        function openTransferModal(){document.getElementById('transfer-modal').style.display='flex'}
+        function sendTransfer(){
+            const a=document.getElementById('transfer-amount').value;
+            if(!a)return;
+            const f=new FormData();
+            f.append('csrfmiddlewaretoken','{{ csrf_token }}');
+            f.append('recipient_id','{{ profile_user.id }}');
+            f.append('amount',a);
+            fetch("{% url 'transfer_coins' %}",{method:'POST',body:f}).then(r=>r.json()).then(d=>{
+                document.getElementById('transfer-modal').style.display='none';
+                if(d.status==='ok')showCustomAlert('Успешно',`Баланс: ${d.new_balance}`,'💸');
+                else showCustomAlert('Ошибка',d.message,'❌');
+            })
+        }
+        
+        function openRegiftModal(id, n){
+            currentGiftId=id;
+            document.getElementById('regift-name').innerText=n;
+            document.getElementById('regift-modal').style.display='flex';
+        }
+
+        function sendRegift(){
+            const t=document.getElementById('regift-target').value;
+            if(!t)return alert("Введите ник!");
+            const f=new FormData();
+            f.append('csrfmiddlewaretoken','{{ csrf_token }}');
+            f.append('gift_id',currentGiftId);
+            f.append('target_username',t);
+            fetch("/api/gift/transfer/",{method:'POST',body:f}).then(r=>r.json()).then(d=>{
+                document.getElementById('regift-modal').style.display='none';
+                if(d.status==='ok'){
+                    showCustomAlert('Успешно',d.message,'🎁');
+                    setTimeout(()=>location.reload(),1500);
+                } else {
+                    showCustomAlert('Ошибка',d.message,'❌');
+                }
+            })
+        }
+        
+        function toggleVisibility(id){fetch(`/api/gift/toggle/${id}/`).then(r=>r.json()).then(d=>{if(d.status==='ok')location.reload()})}
+        function togglePin(id){fetch(`/api/gift/pin/${id}/`).then(r=>r.json()).then(d=>{if(d.status==='ok')location.reload()})}
+        
+        function claimBonus(){fetch("{% url 'claim_daily_bonus' %}").then(r=>r.json()).then(d=>{if(d.status==='ok'){document.getElementById('user-balance').innerText=d.new_balance;showCustomAlert('Бонус!','+3 💎','🎉')}else showCustomAlert('Упс',d.message,'⏳')})}
+        function showGiftInfo(n,s,m){showCustomAlert(n,`Отправил: ${s}\n💬 ${m}`,'🎁')}
+    </script>
+{% endblock %}

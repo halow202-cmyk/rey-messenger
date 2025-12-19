@@ -1,0 +1,106 @@
+{% extends 'chat/base.html' %}
+
+{% block content %}
+    <div style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
+        
+        <div style="flex-shrink: 0; text-align: center; margin-bottom: 15px; position: relative;">
+            <a href="javascript:void(0)" onclick="navigateTo('{% if recipient %}{% url 'profile_view' recipient.id %}{% else %}{% url 'index' %}{% endif %}')" 
+               style="position: absolute; top: 0; left: 0; background: rgba(0,0,0,0.4); padding: 8px 15px; border-radius: 20px; color: white; border: 1px solid var(--glass-border); text-decoration: none;">
+               &larr; Назад
+            </a>
+
+            <h2 style="margin: 0; background: var(--accent-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 1.8em;">Магазин подарков</h2>
+            
+            {% if recipient %}
+                <p style="color: var(--text-secondary); margin: 5px 0;">Получатель: <b style="color: white;">{{ recipient.username }}</b></p>
+            {% endif %}
+            
+            <div class="card-glass" style="display: inline-block; padding: 8px 15px; margin-top: 10px; color: var(--accent); font-weight: bold; border-color: var(--accent);">
+                Баланс: 💎 <span id="user-balance">{{ user.profile.balance }}</span>
+            </div>
+        </div>
+
+        <div style="flex-grow: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 20px; padding-right: 5px;">
+            
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 15px;">
+                {% for gift in gifts %}
+                    <div class="card-glass" onclick="buyGift({{ gift.id }}, '{{ gift.name }}', {{ gift.price }})" 
+                         style="padding: 10px; text-align: center; cursor: pointer; transition: 0.2s; position: relative; border: 1px solid rgba(255,255,255,0.1); {% if gift.glow_color %}box-shadow: 0 0 10px {{ gift.glow_color }}40;{% endif %}">
+                        
+                        <div style="height: 80px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;">
+                            <img src="{{ gift.image.url }}" loading="lazy" style="max-width: 100%; max-height: 100%; filter: drop-shadow(0 5px 5px rgba(0,0,0,0.5));">
+                        </div>
+                        
+                        <div style="font-weight: bold; font-size: 0.9em; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ gift.name }}</div>
+                        
+                        <button style="width: 100%; padding: 8px; font-size: 0.9em; background: rgba(255,255,255,0.1); border: 1px solid var(--glass-border);">
+                            💎 {{ gift.price }}
+                        </button>
+                    </div>
+                {% empty %}
+                    <div style="grid-column: 1 / -1; text-align: center; color: #aaa; margin-top: 50px;">
+                        Подарки закончились :(
+                    </div>
+                {% endfor %}
+            </div>
+            
+        </div>
+    </div>
+
+    <div id="buy-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center;">
+        <div class="card-glass" style="width: 300px; text-align: center; border: 1px solid var(--accent);">
+            <h3 style="color: var(--accent);">Покупка</h3>
+            <p>Купить <b id="buy-name">Подарок</b> за <b id="buy-price">0</b> 💎?</p>
+            
+            {% if recipient %}
+                <textarea id="gift-message" placeholder="Сообщение к подарку..." rows="3" style="width: 100%; margin-bottom: 15px; background: rgba(0,0,0,0.3); color: white; border: 1px solid #555; padding: 10px; border-radius: 10px;"></textarea>
+            {% else %}
+                <p style="color: #ff4444; font-size: 0.9em;">Выберите получателя в профиле!</p>
+            {% endif %}
+            
+            <div style="display: flex; gap: 10px;">
+                <button onclick="document.getElementById('buy-modal').style.display='none'" style="background: transparent; border: 1px solid var(--glass-border); color: #aaa; flex: 1;">Отмена</button>
+                {% if recipient %}
+                    <button onclick="confirmBuy()" style="background: var(--accent); flex: 1;">Купить</button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedGiftId = null;
+        const recipientId = "{{ recipient.id|default:'' }}";
+
+        function buyGift(id, name, price) {
+            if (!recipientId) return showCustomAlert('Ошибка', 'Зайдите в профиль друга и нажмите "Подарить"', '👤');
+            
+            selectedGiftId = id;
+            document.getElementById('buy-name').innerText = name;
+            document.getElementById('buy-price').innerText = price;
+            document.getElementById('buy-modal').style.display = 'flex';
+        }
+
+        function confirmBuy() {
+            const msg = document.getElementById('gift-message').value;
+            const fd = new FormData();
+            fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+            fd.append('recipient_id', recipientId);
+            fd.append('message', msg);
+
+            fetch(`/api/buy_gift/${selectedGiftId}/`, { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(d => {
+                document.getElementById('buy-modal').style.display = 'none';
+                if (d.status === 'ok') {
+                    showCustomAlert('Успешно!', `Подарок "${d.real_item}" отправлен!`, '🎁');
+                    // Обновляем баланс визуально
+                    const bal = document.getElementById('user-balance');
+                    bal.innerText = parseInt(bal.innerText) - parseInt(document.getElementById('buy-price').innerText);
+                    setTimeout(() => navigateTo(`{% url 'room' recipient.id %}`), 1500);
+                } else {
+                    showCustomAlert('Ошибка', d.message, '❌');
+                }
+            });
+        }
+    </script>
+{% endblock %}

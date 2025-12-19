@@ -1,0 +1,409 @@
+{% extends 'chat/base.html' %}
+
+{% block content %}
+    <div style="position: absolute; top:0; left:0; width:100%; height:100%; z-index:-1; 
+        {% if user.profile.wallpaper %}
+            background: url('{{ user.profile.wallpaper.url }}') no-repeat center center; background-size: cover; opacity: 0.8;
+        {% else %}
+            background: transparent;
+        {% endif %}">
+    </div>
+
+    <div style="display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden;">
+        
+        <div style="flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding: 10px 15px; background: rgba(0,0,0,0.4); backdrop-filter: blur(10px); border-radius: 20px; z-index: 10; border: 1px solid var(--glass-border);">
+            
+            <a href="javascript:void(0)" onclick="navigateTo('{% url 'index' %}')" style="padding: 5px; color: var(--text-main); font-size: 1.2em; text-decoration: none;">&larr;</a>
+            
+            <a href="javascript:void(0)" onclick="navigateTo('{% url 'profile_view' chat_user.id %}')" style="text-decoration: none; display: flex; align-items: center; gap: 10px; color: var(--text-main); overflow: hidden; max-width: 80%;">
+                <div style="text-align: right; overflow: hidden;">
+                    <h3 style="margin: 0; font-size: 1em; display: flex; align-items: center; justify-content: flex-end; gap: 5px; white-space: nowrap;">
+                        <span style="{% if chat_user.profile.active_name_color %}background: {{ chat_user.profile.active_name_color.css_value }}; -webkit-background-clip: text; color: transparent; font-weight: bold;{% endif %}">
+                            {{ chat_user.profile.display_name|default:chat_user.username }}
+                        </span>
+                        {% if chat_user.profile.is_verified %}<span style="color: #00ccff;">✓</span>{% endif %}
+                    </h3>
+                    <span style="font-size: 0.7em; color: var(--text-secondary);">
+                        {% if chat_user.profile.is_online %}
+                            <span style="color: #00ff00;">● В сети</span>
+                        {% else %}
+                            Был(а) недавно
+                        {% endif %}
+                    </span>
+                </div>
+
+                <div style="position: relative; width: 40px; height: 40px; flex-shrink: 0;">
+                    {% if chat_user.profile.active_frame %}
+                        <img src="{{ chat_user.profile.active_frame.image.url }}" style="position: absolute; top: -5px; left: -5px; width: 50px; height: 50px; z-index: 2; pointer-events: none;">
+                    {% endif %}
+                    
+                    {% if chat_user.profile.avatar %}
+                        <img src="{{ chat_user.profile.avatar.url }}" loading="lazy" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;">
+                    {% else %}
+                        <div style="width: 100%; height: 100%; border-radius: 50%; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center;">{{ chat_user.username.0 }}</div>
+                    {% endif %}
+                </div>
+            </a>
+        </div>
+
+        <div id="chat-box" style="flex-grow: 1; overflow-y: auto; padding: 10px; scroll-behavior: smooth; -webkit-overflow-scrolling: touch;">
+            </div>
+        
+        <audio id="msg-sound" src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3" preload="auto"></audio>
+
+        <div style="flex-shrink: 0; background: rgba(20, 20, 35, 0.95); padding: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--glass-border);">
+            
+            <div id="reply-ui" style="display: none; padding: 8px 15px; font-size: 0.9em; color: #aaa; border-left: 3px solid var(--accent); margin-bottom: 8px; background: rgba(255,255,255,0.05); border-radius: 5px; justify-content: space-between; align-items: center;">
+                <span style="overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 80%;">
+                    Ответ для <b id="reply-user" style="color: white;">User</b>: <span id="reply-text">text...</span>
+                </span>
+                <span onclick="cancelReply()" style="cursor: pointer; font-weight: bold; padding: 5px;">✕</span>
+            </div>
+
+            <div id="recording-ui" style="display: none; color: #ff4444; font-weight: bold; text-align: center; margin-bottom: 10px; animation: pulse 1s infinite;">
+                🔴 Запись... (Нажми на микрофон, чтобы отправить)
+            </div>
+
+            <form id="chat-form" enctype="multipart/form-data" style="display: flex; align-items: center; gap: 8px;">
+                <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+                
+                <label for="image-input" style="font-size: 1.5em; cursor: pointer; color: var(--text-secondary); padding: 5px;">📎</label>
+                <input type="file" id="image-input" name="image" accept="image/*" style="display: none;">
+                
+                <input type="text" id="msg-input" placeholder="Сообщение..." autocomplete="off" style="flex-grow: 1; background: rgba(255,255,255,0.1); border: none; color: white; padding: 12px; border-radius: 20px; font-size: 16px; outline: none;">
+                
+                <span onclick="toggleEmoji()" style="font-size: 1.5em; cursor: pointer; padding: 5px;">😀</span>
+                
+                <div id="mic-btn" onclick="toggleRecording()" style="width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: 0.2s;">🎤</div>
+                
+                <button type="submit" style="width: 45px; height: 45px; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center; border:none; background: var(--accent-gradient); box-shadow: 0 4px 10px rgba(123, 44, 191, 0.4);">➤</button>
+            </form>
+            
+            <div id="emoji-picker" style="display:none; height: 200px; overflow-y: auto; background: rgba(30,30,40,0.95); margin-top: 10px; border-radius: 15px; grid-template-columns: repeat(7, 1fr); padding: 10px; gap: 5px;"></div>
+        </div>
+    </div>
+
+    <div id="ctx-menu" style="display: none; position: fixed; bottom: 0; left: 0; width: 100%; background: #1a1a2e; border-top: 1px solid var(--accent); border-radius: 20px 20px 0 0; z-index: 2000; padding: 20px; padding-bottom: 40px; animation: slideUp 0.3s; box-shadow: 0 -10px 50px rgba(0,0,0,0.7);">
+        
+        <div style="display: flex; justify-content: space-around; margin-bottom: 20px; font-size: 2em;">
+            <span onclick="sendReaction('❤️')" style="cursor: pointer; transition: 0.2s;">❤️</span>
+            <span onclick="sendReaction('🔥')" style="cursor: pointer; transition: 0.2s;">🔥</span>
+            <span onclick="sendReaction('👍')" style="cursor: pointer; transition: 0.2s;">👍</span>
+            <span onclick="sendReaction('😂')" style="cursor: pointer; transition: 0.2s;">😂</span>
+        </div>
+        
+        <div onclick="startReply()" style="padding: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: center; color: white; font-size: 1.1em; cursor: pointer;">↩️ Ответить</div>
+        
+        <div id="btn-edit" onclick="startEdit()" style="display: none; padding: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: center; color: white; font-size: 1.1em; cursor: pointer;">✏️ Изменить</div>
+        
+        <div id="btn-delete" onclick="deleteMessage()" style="display: none; padding: 15px; text-align: center; color: #ff4444; font-size: 1.1em; cursor: pointer;">🗑️ Удалить</div>
+        
+        <div onclick="closeMenu()" style="padding: 15px; text-align: center; color: #aaa; margin-top: 10px; cursor: pointer;">Отмена</div>
+    </div>
+
+    <div id="gift-msg-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 3000; align-items: center; justify-content: center;">
+        <div class="card-glass" style="width: 80%; max-width: 300px; text-align: center;">
+            <div style="font-size: 3em; margin-bottom: 10px;">💌</div>
+            <h3 style="margin-bottom: 10px;">Открытка</h3>
+            <p id="gift-msg-text" style="color: #ddd; margin-bottom: 20px; font-style: italic;"></p>
+            <button onclick="document.getElementById('gift-msg-modal').style.display='none'" style="width: 100%;">Закрыть</button>
+        </div>
+    </div>
+
+    <style>
+        @keyframes slideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        
+        .gift-container { perspective: 1000px; cursor: pointer; display: inline-block; margin: 5px 0; }
+        .gift-box-closed { font-size: 3em; animation: float 3s ease-in-out infinite; }
+        @keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-5px); } 100% { transform: translateY(0px); } }
+        .gift-card { display: none; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 10px; text-align: center; animation: popIn 0.3s; }
+        @keyframes popIn { from{transform:scale(0)} to{transform:scale(1)} }
+        
+        /* Аудио плеер */
+        .audio-player { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.2); padding: 5px 10px; border-radius: 20px; min-width: 180px; }
+        .play-btn { width: 30px; height: 30px; border-radius: 50%; background: white; color: var(--accent); display: flex; align-items: center; justify-content: center; cursor: pointer; border: none; flex-shrink: 0; }
+    </style>
+
+    <script>
+        const chatBox = document.getElementById("chat-box");
+        const msgInput = document.getElementById("msg-input");
+        const imageInput = document.getElementById("image-input");
+        const ctxMenu = document.getElementById("ctx-menu");
+        const sound = document.getElementById("msg-sound");
+        
+        let lastMsgCount = 0;
+        let isFirstLoad = true;
+        let contextMsgId = null, contextMsgText = "", contextMsgUser = "";
+        let editingMsgId = null;
+        let replyingToId = null;
+
+        const getUrl = "{% url 'get_messages' chat_user.id %}";
+        const sendUrl = "{% url 'send_message' chat_user.id %}";
+
+        // --- 1. ЛОГИКА НАЖАТИЙ (LONG PRESS) ---
+        let pressTimer;
+        
+        function startPress(e, id, txt, owner, user) {
+            // Если тапнули пальцем
+            if (e.type === 'touchstart') {
+                pressTimer = setTimeout(() => openMenu(id, txt, owner, user), 600); // 600мс удержания
+            } 
+            // Если нажали ПКМ
+            else if (e.type === 'contextmenu') {
+                e.preventDefault(); 
+                openMenu(id, txt, owner, user);
+            }
+        }
+        
+        function endPress() { clearTimeout(pressTimer); }
+        
+        function openMenu(id, txt, owner, user) {
+            if(navigator.vibrate) navigator.vibrate(50); // Вибрация
+            contextMsgId = id; 
+            contextMsgText = txt; 
+            contextMsgUser = user;
+            
+            // Показываем кнопки "Удалить" и "Изменить" только владельцу
+            document.getElementById('btn-delete').style.display = owner ? 'block' : 'none';
+            document.getElementById('btn-edit').style.display = owner ? 'block' : 'none';
+            
+            ctxMenu.style.display = 'block';
+        }
+        
+        function closeMenu() { ctxMenu.style.display = 'none'; }
+
+        // --- 2. ДЕЙСТВИЯ (REPLY, REACT, DELETE) ---
+        function startReply() {
+            closeMenu();
+            replyingToId = contextMsgId;
+            document.getElementById('reply-ui').style.display = 'flex';
+            document.getElementById('reply-user').textContent = contextMsgUser;
+            document.getElementById('reply-text').textContent = contextMsgText.substring(0, 30) + '...';
+            msgInput.focus();
+        }
+
+        function cancelReply() {
+            replyingToId = null;
+            document.getElementById('reply-ui').style.display = 'none';
+        }
+
+        function startEdit() {
+            closeMenu();
+            editingMsgId = contextMsgId;
+            msgInput.value = contextMsgText;
+            msgInput.focus();
+        }
+
+        function sendReaction(emoji) {
+            closeMenu();
+            if(!contextMsgId) return;
+            fetch(`/api/reaction/${contextMsgId}/`, {
+                method: 'POST',
+                headers: {'X-CSRFToken': '{{ csrf_token }}'},
+                body: new URLSearchParams({'emoji': emoji})
+            }).then(() => loadMessages(true));
+        }
+
+        function deleteMessage() {
+            closeMenu();
+            if(confirm("Удалить сообщение?")) {
+                fetch(`/api/message/delete/${contextMsgId}/`).then(() => loadMessages(true));
+            }
+        }
+
+        // --- 3. ЗАГРУЗКА И РЕНДЕР СООБЩЕНИЙ ---
+        function loadMessages(force = false) {
+            // Экономия ресурсов: если вкладка не активна, не грузим (кроме force)
+            if (document.hidden && !force) return;
+
+            fetch(getUrl).then(r => r.json()).then(data => {
+                if (!force && data.messages.length === lastMsgCount) return;
+                
+                // Проверяем, был ли пользователь внизу, чтобы авто-скроллить
+                const isScrolledToBottom = chatBox.scrollHeight - chatBox.clientHeight <= chatBox.scrollTop + 200;
+                chatBox.innerHTML = ""; 
+                
+                // Звук нового сообщения
+                if (data.messages.length > lastMsgCount && !isFirstLoad) {
+                    const lastMsg = data.messages[data.messages.length - 1];
+                    if (!lastMsg.is_me) sound.play().catch(e=>{});
+                }
+                lastMsgCount = data.messages.length;
+                isFirstLoad = false;
+
+                data.messages.forEach(msg => {
+                    const div = document.createElement("div");
+                    div.style.display = "flex"; 
+                    div.style.marginBottom = "15px";
+                    div.style.justifyContent = msg.is_me ? "flex-end" : "flex-start";
+                    
+                    // Аватар собеседника
+                    let avatarHtml = "";
+                    if (!msg.is_me) {
+                        let frame = msg.frame_url ? `<img src="${msg.frame_url}" style="position:absolute; top:-3px; left:-3px; width:41px; height:41px; pointer-events:none;">` : "";
+                        avatarHtml = `<div style="position:relative; margin-right:8px; width:35px; height:35px; flex-shrink:0;">${frame}<img src="${msg.avatar_url||'/static/default.png'}" loading="lazy" style="width:35px; height:35px; border-radius:50%; object-fit:cover;"></div>`;
+                    }
+
+                    // Ответ
+                    let replyHtml = "";
+                    if (msg.reply_to) {
+                        replyHtml = `<div style="background: rgba(0,0,0,0.2); border-left: 2px solid var(--accent); padding: 5px; margin-bottom: 5px; border-radius: 4px; font-size: 0.8em;"><div style="color: var(--accent); font-weight: bold;">${msg.reply_to.sender}</div><div style="opacity: 0.8; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:150px;">${msg.reply_to.content}</div></div>`;
+                    }
+
+                    // Контент (Текст, Фото, Голос, Подарок)
+                    let contentHtml = "";
+                    if(msg.gift) {
+                        const opened = localStorage.getItem(`gift_${msg.id}`) || msg.is_me;
+                        contentHtml += `<div onclick="openGift(${msg.id}, '${msg.gift.message}')" class="gift-container"><div id="box-${msg.id}" style="${opened?'display:none':''}" class="gift-box-closed">🎁</div><div id="item-${msg.id}" style="${opened?`display:block;border:1px solid ${msg.gift.glow_color};box-shadow:0 0 10px ${msg.gift.glow_color}`:'display:none'}" class="gift-card"><img src="${msg.gift.image_url}" loading="lazy" style="width:70px;"><div style="font-weight:bold">${msg.gift.name}</div></div></div>`;
+                    }
+                    if(msg.image_url) contentHtml += `<img src="${msg.image_url}" loading="lazy" style="max-width:200px; border-radius:10px; display:block; margin-bottom:5px;">`;
+                    
+                    if(msg.audio_url) {
+                        contentHtml += `
+                        <div class="audio-player">
+                            <button id="play-btn-${msg.id}" class="play-btn" onclick="toggleAudio(${msg.id})">▶</button>
+                            <audio id="audio-tag-${msg.id}" src="${msg.audio_url}" onended="resetPlayer(${msg.id})"></audio>
+                            <div style="font-size:0.8em; margin-left:5px;">Голос</div>
+                        </div>`;
+                    }
+                    if(msg.content) contentHtml += `<span>${msg.content}</span>`;
+
+                    // Реакции
+                    let reactionsHtml = "";
+                    if(Object.keys(msg.reactions).length > 0) {
+                        reactionsHtml = `<div style="display:flex; gap:3px; margin-top:5px; flex-wrap:wrap;">`;
+                        for (const [emoji, count] of Object.entries(msg.reactions)) {
+                            reactionsHtml += `<span style="background:rgba(255,255,255,0.2); padding:2px 6px; border-radius:10px; font-size:0.7em;">${emoji} ${count}</span>`;
+                        }
+                        reactionsHtml += `</div>`;
+                    }
+
+                    // Само "облачко" сообщения
+                    const bubble = document.createElement("div");
+                    bubble.style.cssText = msg.is_me 
+                        ? "background: var(--msg-me); color: white; border-radius: 15px 15px 4px 15px; padding: 10px 15px; position: relative; box-shadow: 0 2px 5px rgba(0,0,0,0.2);"
+                        : "background: rgba(30, 30, 45, 0.9); border: 1px solid var(--glass-border); border-radius: 15px 15px 15px 4px; padding: 10px 15px; position: relative;";
+                    
+                    bubble.innerHTML = `${replyHtml}${contentHtml}${reactionsHtml}<div style="text-align: right; font-size: 0.6em; opacity: 0.7; margin-top: 3px;">${msg.timestamp} ${msg.is_me && msg.is_read ? '<span style="color:#00ccff">✓✓</span>' : ''}</div>`;
+
+                    // Привязываем Long Press события к пузырьку
+                    const msgTxt = msg.content || (msg.image_url ? 'Фото' : (msg.audio_url ? 'Голос' : 'Файл'));
+                    bubble.ontouchstart = (e) => startPress(e, msg.id, msgTxt, msg.is_me, msg.display_name);
+                    bubble.ontouchend = endPress;
+                    bubble.ontouchmove = endPress; // Если свайпаем, отменяем нажатие
+                    bubble.oncontextmenu = (e) => startPress(e, msg.id, msgTxt, msg.is_me, msg.display_name);
+
+                    div.innerHTML = avatarHtml;
+                    div.appendChild(bubble);
+                    chatBox.appendChild(div);
+                });
+
+                if (isScrolledToBottom) chatBox.scrollTop = chatBox.scrollHeight;
+            });
+        }
+
+        // --- 4. ОТПРАВКА ---
+        document.getElementById("chat-form").addEventListener("submit", function(e) {
+            e.preventDefault();
+            const fd = new FormData(); 
+            fd.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+            fd.append('content', msgInput.value);
+            
+            if(imageInput.files.length) fd.append('image', imageInput.files[0]);
+            if(replyingToId) fd.append('reply_to', replyingToId);
+            
+            let url = sendUrl; 
+            if(editingMsgId) url = `/api/message/edit/${editingMsgId}/`;
+            
+            fetch(url, { method: "POST", body: fd }).then(r => r.json()).then(d => { 
+                if (d.status === 'ok') { 
+                    msgInput.value = ""; 
+                    imageInput.value = ""; 
+                    cancelReply();
+                    editingMsgId = null; 
+                    loadMessages(true); 
+                } 
+            });
+        });
+
+        // --- 5. ГОЛОСОВЫЕ И ПЛЕЕР ---
+        let mediaRecorder, audioChunks = [], isRecording = false;
+        
+        function toggleRecording() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                return showCustomAlert('Ошибка', 'Ваш браузер блокирует микрофон.\nЗайдите через HTTPS или localhost.', '🔒');
+            }
+
+            if (!isRecording) {
+                navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+                    mediaRecorder = new MediaRecorder(stream);
+                    mediaRecorder.start();
+                    isRecording = true;
+                    audioChunks = [];
+                    document.getElementById('recording-ui').style.display = 'block';
+                    document.getElementById('mic-btn').style.background = '#ff4444';
+                    
+                    mediaRecorder.addEventListener("dataavailable", event => { audioChunks.push(event.data); });
+                    
+                    mediaRecorder.addEventListener("stop", () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                        const fd = new FormData();
+                        fd.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+                        fd.append('audio', audioBlob, 'voice.webm');
+                        fetch(sendUrl, { method: "POST", body: fd }).then(()=>loadMessages(true));
+                        
+                        document.getElementById('recording-ui').style.display = 'none';
+                        document.getElementById('mic-btn').style.background = 'rgba(255,255,255,0.1)';
+                        isRecording = false;
+                    });
+                }).catch(err => showCustomAlert('Ошибка', 'Доступ к микрофону запрещен', '🚫'));
+            } else {
+                mediaRecorder.stop();
+            }
+        }
+
+        function toggleAudio(id) {
+            const audio = document.getElementById('audio-tag-' + id);
+            const btn = document.getElementById('play-btn-' + id);
+            if (audio.paused) {
+                document.querySelectorAll('audio').forEach(a => a.pause()); // Стоп другие
+                audio.play();
+                btn.textContent = '⏸';
+            } else {
+                audio.pause();
+                btn.textContent = '▶';
+            }
+        }
+        function resetPlayer(id) { document.getElementById('play-btn-' + id).textContent = '▶'; }
+
+        // --- 6. ДОП. ФУНКЦИИ ---
+        function openGift(id, msg) {
+            document.getElementById(`box-${id}`).style.display='none';
+            document.getElementById(`item-${id}`).style.display='block';
+            localStorage.setItem(`gift_${id}`, 'true');
+            if(msg && msg !== 'null') {
+                document.getElementById('gift-msg-text').textContent = msg;
+                document.getElementById('gift-msg-modal').style.display = 'flex';
+            }
+        }
+
+        const emojis = ["😀","😂","😍","😭","😡","👍","👎","🔥","❤️","🎉","🤡","💀","💩","👻"];
+        function toggleEmoji() {
+            const p = document.getElementById('emoji-picker');
+            if(p.style.display==='none'){
+                p.style.display='grid'; p.innerHTML='';
+                emojis.forEach(e=>{
+                    const s=document.createElement('span'); s.textContent=e; s.style.fontSize='1.5em'; s.style.cursor='pointer';
+                    s.onclick=()=>{msgInput.value+=e}; p.appendChild(s);
+                });
+            } else p.style.display='none';
+        }
+
+        // ВАЖНО: Добавляем таймер в глобальный список для очистки (SPA)
+        let msgInterval = setInterval(() => loadMessages(false), 3000); // Обновление раз в 3 сек
+        window.activeIntervals.push(msgInterval);
+        
+        loadMessages(true);
+    </script>
+{% endblock %}

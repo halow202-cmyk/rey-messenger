@@ -4,7 +4,6 @@ from django.utils import timezone
 from PIL import Image  # Библиотека для обработки изображений
 import uuid
 import datetime
-import os
 
 # --- МАГАЗИН И УКРАШЕНИЯ ---
 class ShopItem(models.Model):
@@ -107,7 +106,7 @@ class UserGift(models.Model):
     item = models.ForeignKey(GiftItem, on_delete=models.CASCADE)
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='received_gifts')
     sender = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sent_gifts')
-    message = models.TextField(blank=True, null=True)
+    message = models.TextField(blank=True, null=True) # Текст открытки
     is_pinned = models.BooleanField(default=False)
     is_hidden = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -130,7 +129,9 @@ class Message(models.Model):
     image = models.ImageField(upload_to='chat_images/', blank=True, null=True)
     audio = models.FileField(upload_to='chat_audio/', blank=True, null=True)
     
-    gift = models.ForeignKey(UserGift, on_delete=models.SET_NULL, null=True, blank=True)
+    # ВОТ ЗДЕСЬ БЫЛА ОШИБКА. Добавил related_name='gift_messages', чтобы не было конфликта
+    gift = models.ForeignKey(UserGift, on_delete=models.SET_NULL, null=True, blank=True, related_name='gift_messages')
+    
     reply_to = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='replies')
     
     timestamp = models.DateTimeField(auto_now_add=True)

@@ -1,24 +1,22 @@
+import os
 from pathlib import Path
-import os  # ВАЖНО: Импорт os должен быть здесь
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
+# Базовая директория проекта
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.0/howto/deployment/checklist/
+# Секретный ключ (для продакшена лучше спрятать, но для старта сойдет)
+SECRET_KEY = 'django-insecure-change-me-please'
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-change-me-please-this-is-unsafe'
+# ВАЖНО: DEBUG = False для боевого режима на Render
+DEBUG = False
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-# Разрешаем все хосты (нужно для ngrok и мобильного приложения)
+# Разрешаем запускать сайт на любом домене (Render, Railway и т.д.)
 ALLOWED_HOSTS = ['*']
 
+# Доверенные источники для защиты форм (на всякий случай)
+CSRF_TRUSTED_ORIGINS = ['https://*.onrender.com', 'https://*.railway.app']
 
-# Application definition
-
+# Подключенные приложения
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -26,12 +24,12 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    
-    'chat', # НАШЕ ПРИЛОЖЕНИЕ
+    'chat',  # Твое приложение
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # <--- ВАЖНО: WhiteNoise здесь!
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -60,10 +58,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'rey.wsgi.application'
 
-
-# Database
-# https://docs.djangoproject.com/en/5.0/ref/settings/#databases
-
+# База данных (SQLite)
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -71,10 +66,7 @@ DATABASES = {
     }
 }
 
-
-# Password validation
-# https://docs.djangoproject.com/en/5.0/ref/settings/#auth-password-validators
-
+# Валидация паролей
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -90,58 +82,32 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-
-# Internationalization
-# https://docs.djangoproject.com/en/5.0/topics/i18n/
-
+# Локализация (Русский язык)
 LANGUAGE_CODE = 'ru-ru'
-
 TIME_ZONE = 'UTC'
-
 USE_I18N = True
-
 USE_TZ = True
 
+# --- НАСТРОЙКИ СТАТИКИ И МЕДИА (ИСПРАВЛЕННЫЕ) ---
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/5.0/howto/static-files/
+# URL для доступа к статике
+STATIC_URL = '/static/'
 
-STATIC_URL = 'static/'
+# Папка, куда collectstatic соберет все файлы (нужно для Render)
+STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
-# ВАЖНО: Папка, где лежат иконки для приложения (manifest.json)
-STATICFILES_DIRS = [
-    os.path.join(BASE_DIR, 'chat/static'),
-]
+# Использование WhiteNoise для сжатия и раздачи файлов
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-# Media files (Загруженные пользователями: аватарки, голосовые, фото)
+# Медиа файлы (Аватарки, картинки в чате)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
-# Default primary key field type
-# https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
+# --- ПРОЧИЕ НАСТРОЙКИ ---
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Настройки входа/выхода
+# Переадресация после входа/выхода
+LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'index'
 LOGOUT_REDIRECT_URL = 'login'
-LOGIN_URL = 'login'
-
-# В конец файла settings.py добавь:
-
-# РАЗРЕШАЕМ ДОСТУП ЧЕРЕЗ NGROK
-CSRF_TRUSTED_ORIGINS = [
-    'http://localhost:9000',
-    'http://127.0.0.1:9000',
-    'https://unlured-indiscernibly-merry.ngrok-free.dev', # <-- ТВОЙ АДРЕС СО СКРИНШОТА
-    'https://*.ngrok-free.dev', # Разрешаем все поддомены ngrok (на будущее)
-    'https://*.ngrok-free.app'  # Иногда ngrok дает домен .app
-]
-
-# Разрешаем куки через ngrok
-CSRF_COOKIE_SECURE = True
-SESSION_COOKIE_SECURE = True
-
-# Чтобы работало без HTTPS на телефоне:
-CSRF_COOKIE_SECURE = False
-SESSION_COOKIE_SECURE = False

@@ -17,109 +17,183 @@ import uuid
 
 # --- ВСПОМОГАТЕЛЬНЫЕ ---
 def update_user_status(user):
-    if hasattr(user, 'profile'):
-        user.profile.last_seen = timezone.now()
-        user.profile.save(update_fields=['last_seen'])
+    # Безопасное обновление статуса
+    try:
+        if hasattr(user, 'profile'):
+            user.profile.last_seen = timezone.now()
+            user.profile.save(update_fields=['last_seen'])
+    except: pass
 
-# --- ГЛАВНАЯ ---
+# --- ГЛАВНАЯ СТРАНИЦА ---
 @login_required
 def index(request):
     update_user_status(request.user)
     can_claim_bonus = False
-    if hasattr(request.user, 'profile') and request.user.profile.last_bonus_date != timezone.now().date():
-        can_claim_bonus = True
+    try:
+        if hasattr(request.user, 'profile') and request.user.profile.last_bonus_date != timezone.now().date():
+            can_claim_bonus = True
+    except: pass
+    
     notifications = request.user.notifications.all().order_by('-created_at')
     has_unread = notifications.filter(is_read=False).exists()
     announcement = GlobalAnnouncement.objects.filter(is_active=True).last()
+    
+    # Безопасная загрузка комнат (защита от ошибок БД)
     rooms_data = []
-    for r in request.user.rooms.all():
-        last_msg = r.messages.last()
-        rooms_data.append({'room': r, 'last_msg': last_msg})
+    try:
+        for r in request.user.rooms.all()[:10]:
+            rooms_data.append({'room': r})
+    except: pass
+        
     return render(request, 'chat/index.html', {'rooms_data': rooms_data, 'announcement': announcement, 'notifications': notifications, 'has_unread': has_unread, 'can_claim_bonus': can_claim_bonus})
 
-# --- СПИСОК ЧАТОВ ---
+# --- API СПИСКА ЧАТОВ (С ЗАЩИТОЙ ОТ ОШИБОК) ---
 @login_required
 def get_chat_list(request):
     update_user_status(request.user)
     users_data = []
     query = request.GET.get('q')
-    if query:
-        contacts = User.objects.filter(Q(username__icontains=query)|Q(profile__display_name__icontains=query)).exclude(id=request.user.id)[:20]
-    else:
-        my_messages = Message.objects.filter(Q(sender=request.user)|Q(receiver=request.user))
-        contact_ids = set()
-        for msg in my_messages:
-            if msg.sender == request.user and msg.receiver: contact_ids.add(msg.receiver.id)
-            elif msg.receiver == request.user and msg.sender: contact_ids.add(msg.sender.id)
-        contacts = User.objects.filter(id__in=contact_ids)
     
-    for u in contacts:
-        last_msg = Message.objects.filter((Q(sender=request.user, receiver=u)|Q(sender=u, receiver=request.user))&Q(room__isnull=True)).last()
-        unread_count = Message.objects.filter(sender=u, receiver=request.user, is_read=False).count()
-        timestamp_obj = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
-        msg_text = "Начните общение"
-        if last_msg:
-            timestamp_obj = last_msg.timestamp
-            prefix = "Вы: " if last_msg.sender == request.user else ""
-            content = last_msg.content if last_msg.content else ("📷 Фото" if last_msg.image else ("🎁 Подарок" if last_msg.gift else "🎤 Голосовое"))
-            msg_text = f"{prefix}{content}"
-        elif query: msg_text = "Нажмите, чтобы написать"
+    # Загружаем пользователей
+    base_user_query = User.objects.select_related('profile', 'profile__active_frame', 'profile__active_name_color', 'profile__role')
 
-        users_data.append({
-            'id': u.id, 'username': u.username, 'display_name': u.profile.display_name or u.username,
-            'avatar': u.profile.avatar.url if u.profile.avatar else None,
-            'is_online': u.profile.is_online(), 'last_msg': msg_text,
-            'timestamp_str': last_msg.timestamp.strftime("%H:%M") if last_msg else "",
-            'sort_time': timestamp_obj, 'unread_count': unread_count,
-            'glow_color': u.profile.message_glow_color,
-            'frame_url': u.profile.active_frame.image.url if u.profile.active_frame else None,
-            'name_css': u.profile.active_name_color.css_value if u.profile.active_name_color else None
-        })
+    if query:
+        contacts = base_user_query.filter(
+            Q(username__icontains=query) | Q(profile__display_name__icontains=query)
+        ).exclude(id=request.user.id)[:20]
+    else:
+        # Находим собеседников по сообщениям
+        my_messages = Message.objects.filter(Q(sender=request.user) | Q(receiver=request.user)).values_list('sender_id', 'receiver_id')
+        contact_ids = set()
+        for s, r in my_messages:
+            contact_ids.add(s)
+            contact_ids.add(r)
+        if request.user.id in contact_ids: contact_ids.remove(request.user.id)
+        
+        contacts = base_user_query.filter(id__in=contact_ids)
+    
+    # Собираем данные с проверкой ошибок (Try/Except внутри цикла)
+    for u in contacts:
+        try:
+            # Если профиля нет (битый юзер, удален некорректно), пропускаем его
+            if not hasattr(u, 'profile'): continue
+
+            last_msg = Message.objects.filter(
+                (Q(sender=request.user, receiver=u) | Q(sender=u, receiver=request.user)) & Q(room__isnull=True)
+            ).only('content', 'image', 'gift', 'audio', 'timestamp', 'sender').last()
+            
+            unread_count = Message.objects.filter(sender=u, receiver=request.user, is_read=False).count()
+            timestamp_obj = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+            
+            msg_text = "Начните общение"
+            if last_msg:
+                timestamp_obj = last_msg.timestamp
+                prefix = "Вы: " if last_msg.sender_id == request.user.id else ""
+                content = last_msg.content if last_msg.content else ("📷 Фото" if last_msg.image else ("🎁 Подарок" if last_msg.gift_id else "🎤 Голосовое"))
+                msg_text = f"{prefix}{content}"
+            elif query:
+                msg_text = "Нажмите, чтобы написать"
+
+            users_data.append({
+                'id': u.id, 
+                'username': u.username, 
+                'display_name': u.profile.display_name or u.username,
+                'avatar': u.profile.avatar.url if u.profile.avatar else None,
+                'is_online': u.profile.is_online(), 
+                'last_msg': msg_text,
+                'timestamp_str': last_msg.timestamp.strftime("%H:%M") if last_msg else "",
+                'sort_time': timestamp_obj, 
+                'unread_count': unread_count,
+                # ВАЖНО: передаем цвет свечения
+                'glow_color': u.profile.message_glow_color, 
+                'frame_url': u.profile.active_frame.image.url if u.profile.active_frame else None,
+                'name_css': u.profile.active_name_color.css_value if u.profile.active_name_color else None
+            })
+        except Exception as e:
+            continue # Если ошибка с одним юзером, просто идем к следующему
+
     users_data.sort(key=lambda x: x['sort_time'], reverse=True)
     for u in users_data: del u['sort_time']
     
     rooms_data = []
     if not query:
-        for r in request.user.rooms.all():
-            last_msg = r.messages.last()
-            rooms_data.append({'room': {'id': r.id, 'name': r.name, 'avatar': r.avatar.url if r.avatar else None}, 'last_msg': {'content': last_msg.content if last_msg else None, 'sender': {'username': last_msg.sender.username} if last_msg else None, 'timestamp': last_msg.timestamp if last_msg else None}})
+        for r in request.user.rooms.prefetch_related('messages').all():
+            try:
+                last_msg = r.messages.last()
+                rooms_data.append({
+                    'room': {'id': r.id, 'name': r.name, 'avatar': r.avatar.url if r.avatar else None}, 
+                    'last_msg': {'content': last_msg.content if last_msg else None, 'timestamp': last_msg.timestamp if last_msg else None}
+                })
+            except: continue
+
     return JsonResponse({'users': users_data, 'rooms': rooms_data, 'has_unread_notifs': request.user.notifications.filter(is_read=False).exists()})
 
-# --- СООБЩЕНИЯ ---
+# --- ФОРМАТЕР СООБЩЕНИЙ (С GLOW) ---
 def format_messages(request, messages):
     data = []
     for msg in messages:
-        av = msg.sender.profile.avatar.url if msg.sender.profile.avatar else None
-        gift_data = None
-        if msg.gift: gift_data = {'id': msg.gift.id, 'name': msg.gift.item.name, 'image_url': msg.gift.item.image.url, 'glow_color': msg.gift.item.glow_color, 'message': msg.gift.message}
-        reply_data = None
-        if msg.reply_to: reply_data = {'sender': msg.reply_to.sender.username, 'content': msg.reply_to.content if msg.reply_to.content else "Вложение"}
-        reactions = {}
-        for r in msg.reactions.all(): reactions[r.emoji] = reactions.get(r.emoji, 0) + 1
-        data.append({
-            "id": msg.id, "sender": msg.sender.username, "display_name": msg.sender.profile.display_name or msg.sender.username,
-            "avatar_url": av, "frame_url": msg.sender.profile.active_frame.image.url if msg.sender.profile.active_frame else None,
-            "name_css": msg.sender.profile.active_name_color.css_value if msg.sender.profile.active_name_color else None,
-            "role_gradient": msg.sender.profile.role.gradient_css if msg.sender.profile.role else None,
-            "content": msg.content, "image_url": msg.image.url if msg.image else None, "audio_url": msg.audio.url if msg.audio else None,
-            "is_me": msg.sender == request.user, "timestamp": msg.timestamp.strftime("%H:%M"),
-            "gift": gift_data, "reply_to": reply_data, "reactions": reactions, "is_read": msg.is_read
-        })
+        try:
+            # Защита от удаленных отправителей
+            if not msg.sender or not hasattr(msg.sender, 'profile'): continue
+
+            sender_profile = msg.sender.profile
+            av = sender_profile.avatar.url if sender_profile.avatar else None
+            
+            gift_data = None
+            if msg.gift: 
+                gift_data = {'id': msg.gift.id, 'name': msg.gift.item.name, 'image_url': msg.gift.item.image.url, 'glow_color': msg.gift.item.glow_color, 'message': msg.gift.message}
+            
+            reply_data = None
+            if msg.reply_to: 
+                reply_data = {'sender': msg.reply_to.sender.username, 'content': msg.reply_to.content if msg.reply_to.content else "Вложение"}
+            
+            reactions = {}
+            for r in msg.reactions.all(): reactions[r.emoji] = reactions.get(r.emoji, 0) + 1
+
+            data.append({
+                "id": msg.id, 
+                "sender": msg.sender.username, 
+                "display_name": sender_profile.display_name or msg.sender.username,
+                "avatar_url": av, 
+                "frame_url": sender_profile.active_frame.image.url if sender_profile.active_frame else None,
+                "name_css": sender_profile.active_name_color.css_value if sender_profile.active_name_color else None,
+                # ВАЖНО: Возвращаем цвет свечения для сообщений
+                "glow_color": sender_profile.message_glow_color, 
+                "content": msg.content, 
+                "image_url": msg.image.url if msg.image else None, 
+                "audio_url": msg.audio.url if msg.audio else None,
+                "is_me": msg.sender == request.user, 
+                "timestamp": msg.timestamp.strftime("%H:%M"),
+                "gift": gift_data, 
+                "reply_to": reply_data, 
+                "reactions": reactions, 
+                "is_read": msg.is_read
+            })
+        except: continue
     return JsonResponse({"messages": data})
 
 @login_required
 def get_messages(request, user_id):
     u = get_object_or_404(User, id=user_id)
     Message.objects.filter(sender=u, receiver=request.user, is_read=False).update(is_read=True)
-    msgs = Message.objects.filter((Q(sender=request.user, receiver=u)|Q(sender=u, receiver=request.user))&Q(room__isnull=True)).order_by('timestamp')
+    
+    msgs = Message.objects.filter(
+        (Q(sender=request.user, receiver=u)|Q(sender=u, receiver=request.user))&Q(room__isnull=True)
+    ).select_related(
+        'sender__profile', 'sender__profile__active_frame', 'sender__profile__active_name_color', 'sender__profile__role',
+        'gift__item', 'reply_to__sender'
+    ).prefetch_related('reactions').order_by('timestamp')
+    
     return format_messages(request, msgs)
 
 @login_required
 def get_group_messages(request, room_id):
     r = get_object_or_404(Room, id=room_id)
     if request.user not in r.members.all(): return JsonResponse({"messages": []})
-    return format_messages(request, r.messages.all())
+    msgs = r.messages.select_related('sender__profile', 'sender__profile__role').prefetch_related('reactions').all()
+    return format_messages(request, msgs)
 
+# --- ОТПРАВКА СООБЩЕНИЙ ---
 @login_required
 def send_message(request, user_id):
     if request.method == 'POST':
@@ -226,7 +300,7 @@ def claim_daily_bonus(request):
 @login_required
 def profile_view(request, user_id):
     profile_user = get_object_or_404(User, id=user_id)
-    all_gifts = profile_user.received_gifts.all().order_by('-created_at')
+    all_gifts = profile_user.received_gifts.select_related('item').all().order_by('-created_at')
     if request.user != profile_user: all_gifts = all_gifts.filter(is_hidden=False)
     return render(request, 'chat/profile_view.html', {'profile_user': profile_user, 'pinned_gifts': all_gifts.filter(is_pinned=True)[:3], 'regular_gifts': all_gifts.filter(is_pinned=False)})
 
@@ -246,7 +320,6 @@ def upload_wallpaper(request):
         request.user.profile.wallpaper = request.FILES.get('wallpaper'); request.user.profile.save()
     return redirect('settings')
 
-# НОВОЕ: Загрузка баннера из профиля
 @login_required
 def upload_banner(request):
     if request.method == 'POST' and request.FILES.get('banner'):
@@ -290,7 +363,6 @@ def toggle_pin_gift(request, gift_id):
         g.is_pinned=not g.is_pinned; g.save(); return JsonResponse({'status':'ok'})
     return JsonResponse({'status':'error'})
 
-# --- ГРУППЫ И УВЕДОМЛЕНИЯ ---
 @login_required
 def room(request, user_id):
     chat_user = get_object_or_404(User, id=user_id)

@@ -4,7 +4,6 @@
     <div style="height: 100%; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding-right: 5px;">
         
         <div style="text-align: left; position: relative; padding-bottom: 40px;">
-            
             <a href="javascript:void(0)" onclick="navigateTo('{% url 'index' %}')" style="position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.4); backdrop-filter: blur(5px); padding: 8px 15px; border-radius: 20px; color: white; z-index: 20; border: 1px solid var(--glass-border); text-decoration: none;">&larr; Назад</a>
             
             {% if request.user == profile_user %}
@@ -44,13 +43,8 @@
                     <h2 style="margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 1.8em;">
                         <span style="{% if profile_user.profile.active_name_color %}background: {{ profile_user.profile.active_name_color.css_value }}; -webkit-background-clip: text; color: transparent; font-weight: bold;{% endif %}">{{ profile_user.profile.display_name|default:profile_user.username }}</span>
                         {% if profile_user.profile.is_verified %}<span style="color: #00ccff;">✓</span>{% endif %}
-                        {% if request.user.is_superuser %}<a href="{% url 'toggle_verify' profile_user.id %}" style="font-size: 0.6em; background: #333; padding: 5px; border-radius: 50%; text-decoration: none;">🛡️</a>{% endif %}
                     </h2>
                     <div style="font-size: 0.9em; margin-top: 5px;">{% if profile_user.profile.is_online %}<span style="color: #00ff00;">● В сети</span>{% else %}<span style="color: var(--text-secondary);">Был(а) недавно</span>{% endif %}</div>
-                    
-                    {% if profile_user.profile.role %}
-                        <div style="margin-top: 5px; display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 0.8em; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.1);">{{ profile_user.profile.role.name }}</div>
-                    {% endif %}
                     
                     {% if profile_user.profile.bio %}
                         <div class="card-glass" style="margin-top: 15px; display: inline-block; padding: 10px 20px; font-size: 0.9em; max-width: 100%;">{{ profile_user.profile.bio }}</div>

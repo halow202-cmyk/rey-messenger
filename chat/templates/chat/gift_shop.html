@@ -93,7 +93,6 @@
                 document.getElementById('buy-modal').style.display = 'none';
                 if (d.status === 'ok') {
                     showCustomAlert('Успешно!', `Подарок "${d.real_item}" отправлен!`, '🎁');
-                    // Обновляем баланс визуально
                     const bal = document.getElementById('user-balance');
                     bal.innerText = parseInt(bal.innerText) - parseInt(document.getElementById('buy-price').innerText);
                     setTimeout(() => navigateTo(`{% url 'room' recipient.id %}`), 1500);
